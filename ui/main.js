@@ -59,7 +59,7 @@ function render() {
           <div class="check"><span class="check-dot ${current.power_mode === 'low' || current.power_mode === 'unknown' ? '' : 'good'}" aria-hidden="true"></span><div><strong>Mac power</strong><small>${power}</small></div></div>
           <div class="check"><span class="check-dot neutral" aria-hidden="true"></span><div><strong>Graphics translator</strong><small>Leave Bridgeplay on Automatic first. Its chosen backend appears in each game's launch log.</small></div></div>
           <div class="check"><span class="check-dot neutral" aria-hidden="true"></span><div><strong>Resolution</strong><small>Leave High Resolution off initially. It increases the number of pixels drawn.</small></div></div>
-        </section><p class="step-note">A first launch prepares the game and its graphics; a slow first launch does not establish slow play. For persistent lag, open the game's Steam Properties > Bridgeplay tab and turn on Metal HUD to see its frame rate; compare that with the game's own FPS limit. Upscaling, graphics backend and V-Sync are per-game decisions; none is a universal boost.</p><div class="input-tool"><p>Absolute trackpad aiming maps finger position directly to the selected display. Trackline is a separate app; it stays off until you start it there, and macOS must grant input permissions.</p><button id="open-trackline" class="secondary" ${busy || !current.trackline ? 'disabled' : ''} title="Open Trackline (Alt+7)">${current.trackline ? 'Open Trackline' : 'Trackline not installed'}</button></div>` : `<p class="eyebrow">HARBOR SETUP / ${String(step).padStart(2, '0')}</p><h1>${selected.title}</h1><p class="description">${selected.detail}</p>
+        </section><p class="step-note">A first launch prepares the game and its graphics; a slow first launch does not establish slow play. For persistent lag, open the game's Steam Properties > Bridgeplay tab and turn on Metal HUD to see its frame rate; compare that with the game's own FPS limit. Upscaling, graphics backend and V-Sync are per-game decisions; none is a universal boost.</p>` : `<p class="eyebrow">HARBOR SETUP / ${String(step).padStart(2, '0')}</p><h1>${selected.title}</h1><p class="description">${selected.detail}</p>
         <section class="summary"><div class="summary-heading"><span>YOUR SETUP</span><span>${checks.filter(([key]) => current[key]).length} OF ${checks.length} DETECTED</span></div>${rows}</section>
         ${current.steam_running && step === 3 ? '<p class="context-note">Steam is open. Bridgeplay may ask you to close it before applying changes.</p>' : ''}
         <p class="step-note">${selected.extra}</p>
@@ -93,7 +93,6 @@ function render() {
   if (step === 4) {
     document.querySelector('#repair').addEventListener('click', () => open('bridgeplay'));
     document.querySelector('#switch-room').addEventListener('click', () => { room = performance ? 'setup' : 'performance'; render(); });
-    document.querySelector('#open-trackline')?.addEventListener('click', () => open('trackline'));
   }
 }
 
@@ -136,6 +135,5 @@ document.addEventListener('keydown', (event) => {
   if (event.key === '4' && current) { event.preventDefault(); detailsOpen = !detailsOpen; render(); }
   if (event.key === '5' && current && stepNumber() === 4) { event.preventDefault(); room = room === 'performance' ? 'setup' : 'performance'; render(); }
   if (event.key === '6' && current?.patch_detected && stepNumber() === 3) { event.preventDefault(); document.querySelector('#confirm-setup')?.click(); }
-  if (event.key === '7' && current?.trackline && stepNumber() === 4) { event.preventDefault(); open('trackline'); }
 });
 refresh();

@@ -11,7 +11,6 @@ struct Status {
     supported: bool,
     steam: bool,
     bridgeplay: bool,
-    trackline: bool,
     rosetta: bool,
     steam_running: bool,
     patch_detected: bool,
@@ -27,13 +26,6 @@ fn steam_path() -> Option<PathBuf> {
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os("HOME").map(PathBuf::from) }
-
-fn trackline_path() -> Option<PathBuf> {
-    let user = home()?.join("Applications/Trackline.app");
-    if user.is_dir() { return Some(user); }
-    let system = PathBuf::from("/Applications/Trackline.app");
-    system.is_dir().then_some(system)
-}
 
 fn power_mode() -> &'static str {
     let output = match Command::new("/usr/bin/pmset").arg("-g").output() {
@@ -76,7 +68,6 @@ fn status() -> Status {
     Status { supported, steam: steam_path().is_some(), patch_detected,
         bridgeplay: Path::new("/Applications/Bridgeplay.app").is_dir() ||
             home().is_some_and(|h| h.join("Applications/Bridgeplay.app").is_dir()),
-        trackline: trackline_path().is_some(),
         rosetta, steam_running, power_mode: power_mode(), version: VERSION }
 }
 
@@ -137,7 +128,6 @@ fn open_app(which: &str) -> Result<(), String> {
         "steam" => steam_path().ok_or("Steam is not installed in Applications.")?,
         "bridgeplay" => [PathBuf::from("/Applications/Bridgeplay.app"), home().unwrap_or_default().join("Applications/Bridgeplay.app")]
             .into_iter().find(|p| p.is_dir()).ok_or("Bridgeplay is not installed in Applications.")?,
-        "trackline" => trackline_path().ok_or("Trackline is not installed in Applications.")?,
         _ => return Err("Unknown application.".into()),
     };
     let mut open = Command::new("/usr/bin/open"); open.arg(path);
