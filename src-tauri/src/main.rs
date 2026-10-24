@@ -14,6 +14,7 @@ struct Status {
     rosetta: bool,
     steam_running: bool,
     patch_detected: bool,
+    power_mode: &'static str,
     version: &'static str,
 }
 
@@ -25,6 +26,24 @@ fn steam_path() -> Option<PathBuf> {
 }
 
 fn home() -> Option<PathBuf> { std::env::var_os("HOME").map(PathBuf::from) }
+
+fn power_mode() -> &'static str {
+    let output = match Command::new("/usr/bin/pmset").arg("-g").output() {
+        Ok(output) if output.status.success() => output,
+        _ => return "unknown",
+    };
+    let settings = String::from_utf8_lossy(&output.stdout);
+    for line in settings.lines() {
+        let mut fields = line.split_whitespace();
+        match (fields.next(), fields.next()) {
+            (Some("powermode" | "lowpowermode"), Some("1")) => return "low",
+            (Some("powermode"), Some("2")) => return "high",
+            (Some("powermode" | "lowpowermode"), Some("0")) => return "normal",
+            _ => {}
+        }
+    }
+    "unknown"
+}
 
 #[tauri::command]
 fn status() -> Status {
@@ -49,7 +68,7 @@ fn status() -> Status {
     Status { supported, steam: steam_path().is_some(), patch_detected,
         bridgeplay: Path::new("/Applications/Bridgeplay.app").is_dir() ||
             home().is_some_and(|h| h.join("Applications/Bridgeplay.app").is_dir()),
-        rosetta, steam_running, version: VERSION }
+        rosetta, steam_running, power_mode: power_mode(), version: VERSION }
 }
 
 fn checked(mut command: Command, label: &str) -> Result<(), String> {

@@ -8,6 +8,7 @@ let message = '';
 let error = false;
 let signedInConfirmed = false;
 let detailsOpen = false;
+let room = 'setup';
 
 const checks = [
   ['supported', 'Mac', 'Apple Silicon, macOS 26 or later'],
@@ -37,23 +38,33 @@ function render() {
     { label: 'PLAY', title: 'Back to your games', detail: 'Install a Windows game in Mac Steam, select a compatibility tool in its Properties when needed, and press Play. Steam still manages downloads and DLC.', action: 'Open Steam', extra: 'Game compatibility and DLC must be checked per title.' },
   ];
   const selected = stages[step - 1];
+  if (step !== 4) room = 'setup';
+  const performance = room === 'performance';
+  const power = current.power_mode === 'low' ? 'Low Power Mode is on. macOS may limit sustained performance; review your Mac power settings.'
+    : current.power_mode === 'unknown' ? 'Power mode could not be read; check macOS power settings before drawing conclusions.'
+    : current.power_mode === 'high' ? 'High Power Mode is on.' : 'Low Power Mode is off.';
   const rows = checks.map(([key, title, subtitle]) => `<div class="check"><span class="check-dot ${current[key] ? 'good' : ''}" aria-hidden="true"></span><div><strong>${title}</strong><small>${subtitle}</small></div><span class="check-state">${current[key] ? 'Found' : 'Needed'}</span></div>`).join('');
   app.innerHTML = `<div class="app-frame">
     <aside class="rail"><div class="identity"><span class="brand-icon">H</span><span class="brand-name">Harbor <small>for Steam</small></span></div><div class="rail-art" aria-hidden="true"><div class="arc a"></div><div class="arc b"></div><div class="arc c"></div><div class="horizon"></div></div><div class="rail-caption">Your Windows library.<br><span>In Mac Steam.</span></div></aside>
     <main class="workspace"><div class="workspace-header"><div class="progress" aria-label="Step ${step} of 4: ${selected.label}">${stages.map((stage, index) => `<div class="progress-item ${index < step ? 'passed' : ''} ${index === step - 1 ? 'current' : ''}"><span class="track"></span><span>${stage.label}</span></div>`).join('')}</div></div>
-      <div class="content"><p class="eyebrow">HARBOR SETUP / ${String(step).padStart(2, '0')}</p><h1>${selected.title}</h1><p class="description">${selected.detail}</p>
+      <div class="content">${performance ? `<p class="eyebrow">HARBOR / PERFORMANCE</p><h1>Play smoothly</h1><p class="description">There is no single faster setting for every Windows game. Start with the effective setup, then change one game setting only when the symptom points to it.</p>
+        <section class="summary"><div class="summary-heading"><span>STARTING POINT</span><span>FOR ALL GAMES</span></div>
+          <div class="check"><span class="check-dot ${current.power_mode === 'low' || current.power_mode === 'unknown' ? '' : 'good'}" aria-hidden="true"></span><div><strong>Mac power</strong><small>${power}</small></div></div>
+          <div class="check"><span class="check-dot neutral" aria-hidden="true"></span><div><strong>Graphics translator</strong><small>Leave Bridgeplay on Automatic first. Its chosen backend appears in each game's launch log.</small></div></div>
+          <div class="check"><span class="check-dot neutral" aria-hidden="true"></span><div><strong>Resolution</strong><small>Leave High Resolution off initially. It increases the number of pixels drawn.</small></div></div>
+        </section><p class="step-note">A first launch prepares the game and its graphics; a slow first launch does not establish slow play. For persistent lag, open the game's Steam Properties > Bridgeplay tab and turn on Metal HUD to see its frame rate; compare that with the game's own FPS limit. Upscaling, graphics backend and V-Sync are per-game decisions; none is a universal boost.</p>` : `<p class="eyebrow">HARBOR SETUP / ${String(step).padStart(2, '0')}</p><h1>${selected.title}</h1><p class="description">${selected.detail}</p>
         <section class="summary"><div class="summary-heading"><span>YOUR SETUP</span><span>${checks.filter(([key]) => current[key]).length} OF ${checks.length} DETECTED</span></div>${rows}</section>
         ${current.steam_running && step === 3 ? '<p class="context-note">Steam is open. Bridgeplay may ask you to close it before applying changes.</p>' : ''}
         <p class="step-note">${selected.extra}</p>
+        <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and an inserted Steam library; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>`}
         <div id="notice" class="notice ${error ? 'error' : ''}" role="status" ${message ? '' : 'hidden'}></div>
-        <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and an inserted Steam library; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>
       </div>
-      <footer class="action-bar"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><div class="footer-actions">${step === 2 ? '<button id="confirm-login" class="secondary">My library is visible</button>' : step === 3 ? '<button id="check-again" class="secondary">Check again</button>' : step === 4 ? '<button id="repair" class="secondary">Engine settings</button>' : ''}<button id="continue" class="primary" ${busy || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : selected.action}</button></div></footer>
+      <footer class="action-bar"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><div class="footer-actions">${step === 2 ? '<button id="confirm-login" class="secondary">My library is visible</button>' : step === 3 ? '<button id="check-again" class="secondary">Check again</button>' : step === 4 ? `<button id="switch-room" class="secondary">${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary">Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
     </main>
   </div>`;
   if (message) document.querySelector('#notice').textContent = message;
   const details = document.querySelector('#details');
-  details.addEventListener('toggle', () => { detailsOpen = details.open; });
+  details?.addEventListener('toggle', () => { detailsOpen = details.open; });
   document.querySelector('#refresh').addEventListener('click', refresh);
   document.querySelector('#continue').addEventListener('click', () => {
     if (step === 1) return current.bridgeplay ? open('bridgeplay') : install();
@@ -64,7 +75,10 @@ function render() {
     message = ''; error = false; render();
   });
   if (step === 3) document.querySelector('#check-again').addEventListener('click', refresh);
-  if (step === 4) document.querySelector('#repair').addEventListener('click', () => open('bridgeplay'));
+  if (step === 4) {
+    document.querySelector('#repair').addEventListener('click', () => open('bridgeplay'));
+    document.querySelector('#switch-room').addEventListener('click', () => { room = performance ? 'setup' : 'performance'; render(); });
+  }
 }
 
 async function refresh() {
@@ -90,5 +104,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam'); }
   if (event.key === '3' && current?.bridgeplay) { event.preventDefault(); open('bridgeplay'); }
   if (event.key === '4' && current) { event.preventDefault(); detailsOpen = !detailsOpen; render(); }
+  if (event.key === '5' && current && stepNumber() === 4) { event.preventDefault(); room = room === 'performance' ? 'setup' : 'performance'; render(); }
 });
 refresh();
