@@ -49,7 +49,7 @@ fn power_mode() -> &'static str {
 fn status() -> Status {
     let arch = std::env::consts::ARCH == "aarch64";
     let supported = arch && Command::new("/usr/bin/sw_vers").args(["-productVersion"]).output()
-        .ok().and_then(|o| String::from_utf8(o.stdout).ok())
+        .ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok())
         .and_then(|s| s.trim().split('.').next()?.parse::<u32>().ok())
         .is_some_and(|major| major >= 26);
     let rosetta = Path::new("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file();
@@ -86,7 +86,8 @@ async fn get_installer(app: tauri::AppHandle) -> Result<String, String> {
         let root = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("bridgeplay-v0.7.51");
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let archive = root.join("Bridgeplay-Setup.zip");
-        // Each launch gets its own unpacked copy: never replace a running installer.
+        // Each launch gets its own unpacked copy and download: concurrent requests cannot
+        // delete or overwrite another request's partially downloaded archive.
         let launch = root.join(format!("launch-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| e.to_string())?.as_nanos()));
@@ -98,8 +99,8 @@ async fn get_installer(app: tauri::AppHandle) -> Result<String, String> {
                 .is_some_and(|s| s.split_whitespace().next() == Some(SHA256))
         };
         if !verify(&archive) {
-            let part = root.join("Bridgeplay-Setup.partial");
-            let _ = fs::remove_file(&part);
+            let part = root.join(format!("Bridgeplay-Setup-{}-{}.partial", std::process::id(),
+                launch.file_name().unwrap_or_default().to_string_lossy()));
             let mut curl = Command::new("/usr/bin/curl");
             curl.args(["--fail", "--location", "--show-error", "--silent", "--proto", "=https", "--tlsv1.2", "--connect-timeout", "15", "--max-time", "180", "--output"])
                 .arg(&part).arg(URL);

@@ -4,9 +4,12 @@ import './style.css';
 const app = document.querySelector('#app');
 let current = null;
 let busy = false;
+let statusUnavailable = false;
+let refreshing = false;
 let message = '';
 let error = false;
 let signedInConfirmed = false;
+let bridgeplayConfirmed = false;
 let detailsOpen = false;
 let room = 'setup';
 
@@ -15,27 +18,31 @@ const checks = [
   ['rosetta', 'Rosetta 2', 'Required for the game engine'],
   ['steam', 'Mac Steam', 'Your games and DLC stay in Steam'],
   ['bridgeplay', 'Bridgeplay', 'The free compatibility engine'],
-  ['patch_detected', 'Steam integration', 'Detected locally; verify health in Bridgeplay'],
+  ['patch_detected', 'Steam integration', 'Checked in the preferred local Steam installation; verify health in Bridgeplay'],
 ];
 
 function stepNumber() {
   if (!current.supported || !current.rosetta || !current.bridgeplay || !current.steam) return 1;
   if (!signedInConfirmed) return 2;
-  if (!current.patch_detected) return 3;
+  if (!current.patch_detected || !bridgeplayConfirmed) return 3;
   return 4;
 }
 
 function render() {
-  if (!current) {
-    app.innerHTML = '<div class="loading"><span class="brand-icon">H</span><p>Checking your Mac...</p></div>';
+  if (!current || statusUnavailable) {
+    app.innerHTML = `<div class="loading"><span class="brand-icon">H</span><p>${statusUnavailable ? 'Setup status is unavailable.' : 'Checking your Mac...'}</p>${statusUnavailable ? '<p id="notice" class="notice error" role="alert"></p><button id="retry" class="secondary">Try again</button>' : ''}</div>`;
+    if (statusUnavailable) {
+      document.querySelector('#notice').textContent = message;
+      document.querySelector('#retry').addEventListener('click', refresh);
+    }
     return;
   }
   const step = stepNumber();
   const stages = [
     { label: 'PREPARE', title: 'Get the engine', detail: 'Install Bridgeplay, the free engine that brings Windows games into your Mac Steam library. Its setup assistant handles Rosetta, graphics, and permissions.', action: current.bridgeplay ? 'Open Bridgeplay' : 'Get Bridgeplay', extra: current.bridgeplay ? 'Bridgeplay is installed. Finish its setup if prompted.' : `Verified installer · ${current.version} · no CrossOver purchase` },
     { label: 'ACCOUNT', title: 'Sign in to Steam', detail: 'Use the real Mac Steam app for your password and Steam Guard. When your library appears, confirm here to continue.', action: 'Open Steam', extra: 'Harbor never reads your credentials or your account.' },
-    { label: 'CONNECT', title: 'Connect your library', detail: 'Finish Bridgeplay setup to add the compatibility tool to Steam. Steam may need to close first, so save any game progress.', action: 'Open Bridgeplay', extra: 'A local patch check cannot verify engine health or a running game.' },
-    { label: 'PLAY', title: 'Back to your games', detail: 'Install a Windows game in Mac Steam, select a compatibility tool in its Properties when needed, and press Play. Steam still manages downloads and DLC.', action: 'Open Steam', extra: 'Game compatibility and DLC must be checked per title.' },
+    { label: 'CONNECT', title: 'Finish in Bridgeplay', detail: 'In Bridgeplay, finish its setup assistant: add Steam integration, set up WineCX, and make it Steam’s default. Only confirm here when the assistant reports completion and its Status page has no repair warning. Steam may need to close first, so save game progress.', action: 'Open Bridgeplay', extra: 'Harbor detects integration in its preferred Steam installation, but cannot independently verify the engine, default tool, running Steam copy, or game health.' },
+    { label: 'PLAY', title: 'Back to your games', detail: 'You confirmed Bridgeplay setup and Harbor found local Steam integration. These are next steps, not a guarantee a game is ready: install a Windows game in Mac Steam, select a compatibility tool in its Properties when needed, and press Play.', action: 'Open Steam', extra: 'Game compatibility and DLC must be checked per title.' },
   ];
   const selected = stages[step - 1];
   if (step !== 4) room = 'setup';
@@ -56,10 +63,11 @@ function render() {
         <section class="summary"><div class="summary-heading"><span>YOUR SETUP</span><span>${checks.filter(([key]) => current[key]).length} OF ${checks.length} DETECTED</span></div>${rows}</section>
         ${current.steam_running && step === 3 ? '<p class="context-note">Steam is open. Bridgeplay may ask you to close it before applying changes.</p>' : ''}
         <p class="step-note">${selected.extra}</p>
-        <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and an inserted Steam library; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>`}
+        ${step === 3 && current.patch_detected ? `<button id="confirm-setup" class="secondary" ${busy ? 'disabled' : ''} title="Confirm Bridgeplay setup (Alt+6)">Bridgeplay setup complete</button>` : ''}
+        <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and integration in its preferred local Steam installation, not necessarily the running copy; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>`}
         <div id="notice" class="notice ${error ? 'error' : ''}" role="status" ${message ? '' : 'hidden'}></div>
       </div>
-      <footer class="action-bar"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><div class="footer-actions">${step === 2 ? '<button id="confirm-login" class="secondary">My library is visible</button>' : step === 3 ? '<button id="check-again" class="secondary">Check again</button>' : step === 4 ? `<button id="switch-room" class="secondary">${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary">Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
+      <footer class="action-bar"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><div class="footer-actions">${step === 2 ? `<button id="confirm-login" class="secondary" ${busy ? 'disabled' : ''}>My library is visible</button>` : step === 3 ? `<button id="check-again" class="secondary" ${busy ? 'disabled' : ''}>Check again</button>` : step === 4 ? `<button id="switch-room" class="secondary" ${busy ? 'disabled' : ''}>${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary" ${busy || statusUnavailable ? 'disabled' : ''}>Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || statusUnavailable || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
     </main>
   </div>`;
   if (message) document.querySelector('#notice').textContent = message;
@@ -74,24 +82,44 @@ function render() {
     signedInConfirmed = true;
     message = ''; error = false; render();
   });
-  if (step === 3) document.querySelector('#check-again').addEventListener('click', refresh);
+  if (step === 3) {
+    document.querySelector('#check-again').addEventListener('click', refresh);
+    document.querySelector('#confirm-setup')?.addEventListener('click', () => {
+      if (refreshing || busy) return;
+      bridgeplayConfirmed = true;
+      message = ''; error = false; render();
+    });
+  }
   if (step === 4) {
     document.querySelector('#repair').addEventListener('click', () => open('bridgeplay'));
     document.querySelector('#switch-room').addEventListener('click', () => { room = performance ? 'setup' : 'performance'; render(); });
   }
 }
 
+function adoptStatus(status) {
+  current = status;
+  statusUnavailable = false;
+  if (!status.supported || !status.rosetta || !status.steam || !status.bridgeplay || !status.patch_detected) {
+    bridgeplayConfirmed = false;
+  }
+}
+
 async function refresh() {
-  try { current = await invoke('status'); message = ''; error = false; }
-  catch (e) { message = `Could not read setup status: ${e}`; error = true; }
+  if (refreshing || busy) return;
+  refreshing = true;
+  try { adoptStatus(await invoke('status')); message = ''; error = false; }
+  catch (e) { statusUnavailable = true; bridgeplayConfirmed = false; message = `Could not read setup status: ${e}`; error = true; }
+  refreshing = false;
   render();
 }
 async function install() {
+  if (busy || refreshing) return;
   busy = true; message = 'Downloading the verified Bridgeplay installer.'; error = false; render();
   try { message = await invoke('get_installer'); error = false; }
   catch (e) { message = String(e); error = true; }
+  try { adoptStatus(await invoke('status')); }
+  catch (e) { statusUnavailable = true; bridgeplayConfirmed = false; message = `Installer result could not be checked against setup status: ${e}`; error = true; }
   busy = false;
-  try { current = await invoke('status'); } catch { /* Keep the previous status, not a success claim. */ }
   render();
 }
 async function open(which) {
@@ -101,9 +129,11 @@ async function open(which) {
 document.addEventListener('keydown', (event) => {
   if (!event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
   if (event.key === '1') { event.preventDefault(); refresh(); }
+  if (busy || statusUnavailable) return;
   if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam'); }
   if (event.key === '3' && current?.bridgeplay) { event.preventDefault(); open('bridgeplay'); }
   if (event.key === '4' && current) { event.preventDefault(); detailsOpen = !detailsOpen; render(); }
   if (event.key === '5' && current && stepNumber() === 4) { event.preventDefault(); room = room === 'performance' ? 'setup' : 'performance'; render(); }
+  if (event.key === '6' && current?.patch_detected && stepNumber() === 3) { event.preventDefault(); document.querySelector('#confirm-setup')?.click(); }
 });
 refresh();
