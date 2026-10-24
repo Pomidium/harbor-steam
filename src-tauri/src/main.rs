@@ -13,6 +13,7 @@ struct Status {
     bridgeplay: bool,
     rosetta: bool,
     steam_running: bool,
+    patch_detected: bool,
     version: &'static str,
 }
 
@@ -32,11 +33,20 @@ fn status() -> Status {
         .ok().and_then(|o| String::from_utf8(o.stdout).ok())
         .and_then(|s| s.trim().split('.').next()?.parse::<u32>().ok())
         .is_some_and(|major| major >= 26);
-    let rosetta = Command::new("/usr/sbin/pkgutil").args(["--pkg-info", "com.apple.pkg.RosettaUpdateAuto"])
-        .status().is_ok_and(|s| s.success());
+    let rosetta = Path::new("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file();
     let steam_running = Command::new("/usr/bin/pgrep").args(["-x", "steam_osx"])
         .status().is_ok_and(|s| s.success());
-    Status { supported, steam: steam_path().is_some(),
+    let patch_detected = steam_path().is_some_and(|steam| {
+        let library = steam.join("Contents/MacOS/notproton.dylib");
+        if !library.is_file() { return false; }
+        let output = Command::new("/usr/bin/plutil")
+            .args(["-extract", "LSEnvironment.DYLD_INSERT_LIBRARIES", "raw", "-o", "-"])
+            .arg(steam.join("Contents/Info.plist")).output();
+        output.ok().filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .is_some_and(|value| value.trim().split(':').any(|path| path == library.to_string_lossy()))
+    });
+    Status { supported, steam: steam_path().is_some(), patch_detected,
         bridgeplay: Path::new("/Applications/Bridgeplay.app").is_dir() ||
             home().is_some_and(|h| h.join("Applications/Bridgeplay.app").is_dir()),
         rosetta, steam_running, version: VERSION }
@@ -57,7 +67,11 @@ async fn get_installer(app: tauri::AppHandle) -> Result<String, String> {
         let root = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("bridgeplay-v0.7.51");
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         let archive = root.join("Bridgeplay-Setup.zip");
-        let installer = root.join("Bridgeplay Installer.app");
+        // Each launch gets its own unpacked copy: never replace a running installer.
+        let launch = root.join(format!("launch-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?.as_nanos()));
+        let installer = launch.join("Bridgeplay Installer.app");
         let verify = |path: &Path| -> bool {
             Command::new("/usr/bin/shasum").args(["-a", "256"]).arg(path).output()
                 .ok().filter(|o| o.status.success())
@@ -74,12 +88,9 @@ async fn get_installer(app: tauri::AppHandle) -> Result<String, String> {
             if !verify(&part) { let _ = fs::remove_file(&part); return Err("Download hash did not match the pinned release. Nothing was opened. Try again or check the release on GitHub.".into()); }
             fs::rename(&part, &archive).map_err(|e| e.to_string())?;
         }
-        // Re-extract from the verified archive each time; never trust an old unpacked app.
-        if installer.exists() {
-            fs::remove_dir_all(&installer).map_err(|e| format!("Could not replace cached installer: {e}"))?;
-        }
+        fs::create_dir(&launch).map_err(|e| e.to_string())?;
         let mut ditto = Command::new("/usr/bin/ditto");
-        ditto.args(["-x", "-k"]).arg(&archive).arg(&root);
+        ditto.args(["-x", "-k"]).arg(&archive).arg(&launch);
         checked(ditto, "Unpack")?;
         if !installer.join("Contents/MacOS/BridgeplayInstaller").is_file() {
             return Err("The verified archive did not contain the expected installer application.".into());
