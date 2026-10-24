@@ -1,0 +1,12 @@
+[package]
+name = "harbor-steam"
+version = "0.1.0"
+edition = "2021"
+description = "A setup companion for Windows games in native Mac Steam"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
