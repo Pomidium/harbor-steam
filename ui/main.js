@@ -6,7 +6,6 @@ let current = null;
 let busy = false;
 let message = '';
 let error = false;
-let openedSteam = false;
 let signedInConfirmed = false;
 
 const checks = [
@@ -33,7 +32,7 @@ function render() {
       <section class="onboarding" aria-label="Guided onboarding"><div class="section-heading"><div><p class="eyebrow">01 / ONBOARDING</p><h2>One step at a time.</h2></div><span class="pill">STEP ${step} OF 4</span></div>
         <div class="onboarding-grid"><div class="step-track" aria-label="Setup progress"><span class="${step === 1 ? 'selected' : ''}">1 Engine</span><span class="${step === 2 ? 'selected' : ''}">2 Steam sign-in</span><span class="${step === 3 ? 'selected' : ''}">3 Connect</span><span class="${step === 4 ? 'selected' : ''}">4 Play</span></div>
           <article class="onboard-card ${step === 1 ? 'active' : 'complete'}"><span class="number">01 / ENGINE</span><h3>Get the free engine</h3><p>Harbor verifies and opens the Bridgeplay installer. Its setup assistant handles Rosetta, graphics, Steam installation, and macOS permissions.</p><button id="engine-install" class="secondary" ${busy || !current.supported ? 'disabled' : ''}>${current.bridgeplay ? 'Open Bridgeplay' : 'Download and open installer'}</button><small>${current.bridgeplay ? 'App found; setup may still need finishing.' : 'No CrossOver purchase required.'}</small></article>
-          <article class="onboard-card ${step === 2 ? 'active' : ''}"><span class="number">02 / ACCOUNT</span><h3>Sign in to Mac Steam</h3><p>Harbor opens the genuine Steam app. Enter your password and Steam Guard code there, never in Harbor. Come back when your library appears.</p><div class="card-actions"><button id="steam-login" class="secondary" ${!current.steam ? 'disabled' : ''}>${current.steam_running ? 'Show Steam' : 'Open Steam to sign in'}</button><button id="confirm-login" class="text-button" ${!current.steam || !openedSteam ? 'disabled' : ''}>${signedInConfirmed ? 'Sign-in confirmed' : 'My library is visible'}</button></div><small>${!current.steam ? 'Steam is missing. Start engine setup first; it can install Steam.' : signedInConfirmed ? 'Your confirmation applies to this onboarding session only.' : 'Harbor never reads your account or credentials.'}</small></article>
+          <article class="onboard-card ${step === 2 ? 'active' : ''}"><span class="number">02 / ACCOUNT</span><h3>Sign in to Mac Steam</h3><p>Harbor opens the genuine Steam app. Enter your password and Steam Guard code there, never in Harbor. Come back when your library appears.</p><div class="card-actions"><button id="steam-login" class="secondary" ${!current.steam ? 'disabled' : ''}>${current.steam_running ? 'Show Steam' : 'Open Steam to sign in'}</button><button id="confirm-login" class="text-button" ${!current.steam ? 'disabled' : ''}>${signedInConfirmed ? 'Sign-in confirmed' : 'My library is visible'}</button></div><small>${!current.steam ? 'Steam is missing. Start engine setup first; it can install Steam.' : signedInConfirmed ? 'Your confirmation applies to this onboarding session only.' : 'Harbor never reads your account or credentials.'}</small></article>
           <article class="onboard-card ${step === 3 ? 'active' : ''}"><span class="number">03 / CONNECT</span><h3>Finish Steam integration</h3><p>Complete the Bridgeplay setup assistant. It may ask to close Steam before applying the compatibility tool; let any game or download finish first.</p><div class="card-actions"><button id="finish-engine" class="secondary" ${!current.bridgeplay ? 'disabled' : ''}>Open engine setup</button><button id="check-patch" class="text-button">Check again</button></div><small>${current.patch_detected ? 'Patch detected locally; version and runner health require Bridgeplay review.' : 'Integration not detected yet.'}</small></article>
           <article class="onboard-card ${step === 4 ? 'active' : ''}"><span class="number">04 / PLAY</span><h3>Return to your library</h3><p>Install a Windows game in Mac Steam. Steam manages updates and DLC. For a title with both Mac and Windows builds, choose a compatibility tool in its Properties to get the Windows build.</p><button id="open-library" class="secondary" ${!current.steam ? 'disabled' : ''}>Open Steam library</button><small>These checks cannot guarantee that a particular game will run.</small></article>
         </div>
@@ -49,9 +48,7 @@ function render() {
   for (const id of ['primary', 'engine-install', 'finish-engine']) {
     document.querySelector(`#${id}`).addEventListener('click', () => current.bridgeplay ? open('bridgeplay') : install());
   }
-  document.querySelector('#steam-login').addEventListener('click', async () => {
-    if (await open('steam')) { openedSteam = true; render(); }
-  });
+  document.querySelector('#steam-login').addEventListener('click', () => open('steam'));
   document.querySelector('#confirm-login').addEventListener('click', () => {
     signedInConfirmed = !signedInConfirmed;
     message = signedInConfirmed ? 'Sign-in confirmed by you. Continue in Bridgeplay to finish Steam integration.' : 'Sign-in confirmation cleared.';
@@ -80,7 +77,7 @@ async function open(which) {
 document.addEventListener('keydown', (event) => {
   if (!event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
   if (event.key === '1') { event.preventDefault(); refresh(); }
-  if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam').then(ok => { if (ok) { openedSteam = true; render(); } }); }
+  if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam'); }
   if (event.key === '3' && current?.bridgeplay) { event.preventDefault(); open('bridgeplay'); }
 });
 refresh();
