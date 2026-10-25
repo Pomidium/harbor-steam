@@ -28,9 +28,34 @@ function stepNumber() {
   return 4;
 }
 
+function renderPlay() {
+  app.innerHTML = `<div class="app-frame">
+    <aside class="rail"><div class="identity"><span class="brand-icon">H</span><span class="brand-name">Harbor <small>for Steam</small></span></div><div class="rail-art" aria-hidden="true"><div class="arc a"></div><div class="arc b"></div><div class="arc c"></div><div class="horizon"></div></div><div class="rail-caption">Your games.<br><span>More than one route.</span></div></aside>
+    <main class="workspace"><div class="workspace-header"><div class="room-nav"><button id="back-setup" class="quiet" title="Back to setup (Alt+7)">Back to local setup</button><span>PLAY OPTIONS</span></div></div>
+      <div class="content"><p class="eyebrow">HARBOR / PLAY OPTIONS</p><h1>Play from your Mac</h1><p class="description">A protected game may reject local Windows compatibility tools. Streaming runs the game and its anti-cheat on a provider's computer or your own Windows PC; your Mac displays the video and sends controls. These routes do not make its Windows kernel driver run on macOS.</p>
+        <section class="summary"><div class="summary-heading"><span>CLOUD GAMING</span><span>CHECK EACH GAME</span></div>
+          <div class="route"><div><strong>GeForce NOW</strong><small>Open the official browser service, search for your game, and check your region and linked store. THE FINALS has been listed, but current availability and access are not verified here.</small></div><button id="geforce-now" class="secondary">Open GeForce NOW</button></div>
+          <div class="route"><div><strong>Xbox Cloud Gaming</strong><small>Explore the official catalog. Game availability, region, account and subscription requirements vary; a Steam license alone may not grant access.</small></div><button id="xbox-cloud" class="secondary">Explore Xbox Cloud</button></div>
+        </section>
+        <section class="summary route-group"><div class="summary-heading"><span>YOUR WINDOWS PC</span><span>IF AVAILABLE</span></div><div class="route"><div><strong>Steam Remote Play</strong><small>Run the game on a capable Windows PC you own or may use, with Steam signed in there. Open Mac Steam with the same account and look for its streaming option. Title eligibility, host setup and network performance must be checked.</small></div><button id="remote-steam" class="secondary">Open Mac Steam</button></div></section>
+        <p class="step-note">No route here guarantees every protected title. Search the live catalog or check the host and publisher's rules before relying on it. Harbor does not sign in, purchase access, install games or validate online play.</p>
+        <div id="notice" class="notice error" role="alert" ${message && error ? '' : 'hidden'}></div>
+      </div><footer class="action-bar"><button id="back-bottom" class="quiet">Back to setup</button><span class="footer-hint">Local Bridgeplay setup is separate from streaming.</span></footer>
+    </main></div>`;
+  if (message && error) document.querySelector('#notice').textContent = message;
+  const back = () => { room = 'setup'; message = ''; error = false; render(); };
+  document.querySelector('#back-setup').addEventListener('click', back);
+  document.querySelector('#back-bottom').addEventListener('click', back);
+  document.querySelector('#geforce-now').addEventListener('click', () => openPlayService('geforce_now'));
+  document.querySelector('#xbox-cloud').addEventListener('click', () => openPlayService('xbox_cloud'));
+  document.querySelector('#remote-steam').addEventListener('click', () => open('steam'));
+}
+
 function render() {
+  if (room === 'play') { renderPlay(); return; }
   if (!current || statusUnavailable) {
-    app.innerHTML = `<div class="loading"><span class="brand-icon">H</span><p>${statusUnavailable ? 'Setup status is unavailable.' : 'Checking your Mac...'}</p>${statusUnavailable ? '<p id="notice" class="notice error" role="alert"></p><button id="retry" class="secondary">Try again</button>' : ''}</div>`;
+    app.innerHTML = `<div class="loading"><span class="brand-icon">H</span><p>${statusUnavailable ? 'Setup status is unavailable.' : 'Checking your Mac...'}</p>${statusUnavailable ? '<p id="notice" class="notice error" role="alert"></p><button id="retry" class="secondary">Try again</button>' : ''}<button id="play-options" class="secondary">Play options</button></div>`;
+    document.querySelector('#play-options').addEventListener('click', () => { room = 'play'; message = ''; error = false; render(); });
     if (statusUnavailable) {
       document.querySelector('#notice').textContent = message;
       document.querySelector('#retry').addEventListener('click', refresh);
@@ -67,13 +92,14 @@ function render() {
         <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and integration in its preferred local Steam installation, not necessarily the running copy; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>`}
         <div id="notice" class="notice ${error ? 'error' : ''}" role="status" ${message ? '' : 'hidden'}></div>
       </div>
-      <footer class="action-bar"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><div class="footer-actions">${step === 2 ? `<button id="confirm-login" class="secondary" ${busy ? 'disabled' : ''}>My library is visible</button>` : step === 3 ? `<button id="check-again" class="secondary" ${busy ? 'disabled' : ''}>Check again</button>` : step === 4 ? `<button id="switch-room" class="secondary" ${busy ? 'disabled' : ''}>${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary" ${busy || statusUnavailable ? 'disabled' : ''}>Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || statusUnavailable || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
+      <footer class="action-bar"><div class="footer-actions"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><button id="play-options" class="secondary" title="Play options (Alt+7)">Play options</button></div><div class="footer-actions">${step === 2 ? `<button id="confirm-login" class="secondary" ${busy ? 'disabled' : ''}>My library is visible</button>` : step === 3 ? `<button id="check-again" class="secondary" ${busy ? 'disabled' : ''}>Check again</button>` : step === 4 ? `<button id="switch-room" class="secondary" ${busy ? 'disabled' : ''}>${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary" ${busy || statusUnavailable ? 'disabled' : ''}>Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || statusUnavailable || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
     </main>
   </div>`;
   if (message) document.querySelector('#notice').textContent = message;
   const details = document.querySelector('#details');
   details?.addEventListener('toggle', () => { detailsOpen = details.open; });
   document.querySelector('#refresh').addEventListener('click', refresh);
+  document.querySelector('#play-options').addEventListener('click', () => { room = 'play'; message = ''; error = false; render(); });
   document.querySelector('#continue').addEventListener('click', () => {
     if (step === 1) return current.bridgeplay ? open('bridgeplay') : install();
     return open(step === 3 ? 'bridgeplay' : 'steam');
@@ -126,8 +152,14 @@ async function open(which) {
   try { await invoke('open_app', { which }); }
   catch (e) { message = String(e); error = true; render(); }
 }
+async function openPlayService(which) {
+  try { await invoke('open_play_service', { which }); }
+  catch (e) { message = String(e); error = true; render(); }
+}
 document.addEventListener('keydown', (event) => {
   if (!event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+  if (event.key === '7') { event.preventDefault(); room = room === 'play' ? 'setup' : 'play'; message = ''; error = false; render(); return; }
+  if (room === 'play') return;
   if (event.key === '1') { event.preventDefault(); refresh(); }
   if (busy || statusUnavailable) return;
   if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam'); }

@@ -134,9 +134,22 @@ fn open_app(which: &str) -> Result<(), String> {
     checked(open, "Open application")
 }
 
+#[tauri::command]
+fn open_play_service(which: &str) -> Result<(), String> {
+    // Fixed destinations only: the web view cannot pass an arbitrary URL to the OS.
+    let url = match which {
+        "geforce_now" => "https://play.geforcenow.com/",
+        "xbox_cloud" => "https://www.xbox.com/play",
+        _ => return Err("Unknown play service.".into()),
+    };
+    let mut open = Command::new("/usr/bin/open");
+    open.arg(url);
+    checked(open, "Open play service")
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![status, get_installer, open_app])
+        .invoke_handler(tauri::generate_handler![status, get_installer, open_app, open_play_service])
         .run(tauri::generate_context!())
         .expect("could not start Harbor");
 }
