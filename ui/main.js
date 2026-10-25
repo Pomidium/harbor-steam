@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import './style.css';
+import { createModsRoom } from './mods.js';
 
 const app = document.querySelector('#app');
 let current = null;
@@ -12,6 +13,8 @@ let signedInConfirmed = false;
 let bridgeplayConfirmed = false;
 let detailsOpen = false;
 let room = 'setup';
+const mods = createModsRoom(app, () => room === 'mods', () => { room = 'setup'; render(); });
+const showMods = () => { room = 'mods'; render(); };
 
 const checks = [
   ['supported', 'Mac', 'Apple Silicon, macOS 26 or later'],
@@ -40,21 +43,25 @@ function renderPlay() {
         <section class="summary route-group"><div class="summary-heading"><span>YOUR WINDOWS PC</span><span>IF AVAILABLE</span></div><div class="route"><div><strong>Steam Remote Play</strong><small>Run the game on a capable Windows PC you own or may use, with Steam signed in there. Open Mac Steam with the same account and look for its streaming option. Title eligibility, host setup and network performance must be checked.</small></div><button id="remote-steam" class="secondary">Open Mac Steam</button></div></section>
         <p class="step-note">No route here guarantees every protected title. Search the live catalog or check the host and publisher's rules before relying on it. Harbor does not sign in, purchase access, install games or validate online play.</p>
         <div id="notice" class="notice error" role="alert" ${message && error ? '' : 'hidden'}></div>
-      </div><footer class="action-bar"><button id="back-bottom" class="quiet">Back to setup</button><span class="footer-hint">Local Bridgeplay setup is separate from streaming.</span></footer>
+      </div><footer class="action-bar"><button id="back-bottom" class="quiet">Back to setup</button><button id="mods-room" class="secondary" title="Mods (Alt+8)">Mods</button><span class="footer-hint">Local Bridgeplay setup is separate from streaming.</span></footer>
     </main></div>`;
   if (message && error) document.querySelector('#notice').textContent = message;
   const back = () => { room = 'setup'; message = ''; error = false; render(); };
   document.querySelector('#back-setup').addEventListener('click', back);
   document.querySelector('#back-bottom').addEventListener('click', back);
+  document.querySelector('#mods-room').addEventListener('click', showMods);
   document.querySelector('#geforce-now').addEventListener('click', () => openPlayService('geforce_now'));
   document.querySelector('#xbox-cloud').addEventListener('click', () => openPlayService('xbox_cloud'));
   document.querySelector('#remote-steam').addEventListener('click', () => open('steam'));
 }
 
 function render() {
+  if (room === 'mods') { mods.enter(); return; }
+  mods.exit();
   if (room === 'play') { renderPlay(); return; }
   if (!current || statusUnavailable) {
-    app.innerHTML = `<div class="loading"><span class="brand-icon">H</span><p>${statusUnavailable ? 'Setup status is unavailable.' : 'Checking your Mac...'}</p>${statusUnavailable ? '<p id="notice" class="notice error" role="alert"></p><button id="retry" class="secondary">Try again</button>' : ''}<button id="play-options" class="secondary">Play options</button></div>`;
+    app.innerHTML = `<div class="loading"><span class="brand-icon">H</span><p>${statusUnavailable ? 'Setup status is unavailable.' : 'Checking your Mac...'}</p>${statusUnavailable ? '<p id="notice" class="notice error" role="alert"></p><button id="retry" class="secondary">Try again</button>' : ''}<button id="play-options" class="secondary">Play options</button><button id="mods-room" class="secondary" title="Mods (Alt+8)">Mods</button></div>`;
+    document.querySelector('#mods-room').addEventListener('click', showMods);
     document.querySelector('#play-options').addEventListener('click', () => { room = 'play'; message = ''; error = false; render(); });
     if (statusUnavailable) {
       document.querySelector('#notice').textContent = message;
@@ -92,13 +99,14 @@ function render() {
         <details id="details" ${detailsOpen ? 'open' : ''}><summary>Compatibility notes and details</summary><div class="details-body"><p>Bridgeplay owns engine installation, patch checks, and repair. Harbor only detects the installed app and integration in its preferred local Steam installation, not necessarily the running copy; it cannot prove that Steam is signed in or that a game will run.</p><p>Some anti-cheat systems and launchers prevent games from working. Steam updates may remove unofficial integration. Use Bridgeplay's Status page to check or repair it.</p><p>Harbor is independent of Bridgeplay, Valve, Apple, Wine, and CrossOver. It never collects Steam credentials.</p></div></details>`}
         <div id="notice" class="notice ${error ? 'error' : ''}" role="status" ${message ? '' : 'hidden'}></div>
       </div>
-      <footer class="action-bar"><div class="footer-actions"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><button id="play-options" class="secondary" title="Play options (Alt+7)">Play options</button></div><div class="footer-actions">${step === 2 ? `<button id="confirm-login" class="secondary" ${busy ? 'disabled' : ''}>My library is visible</button>` : step === 3 ? `<button id="check-again" class="secondary" ${busy ? 'disabled' : ''}>Check again</button>` : step === 4 ? `<button id="switch-room" class="secondary" ${busy ? 'disabled' : ''}>${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary" ${busy || statusUnavailable ? 'disabled' : ''}>Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || statusUnavailable || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
+      <footer class="action-bar"><div class="footer-actions"><button id="refresh" class="quiet" ${busy ? 'disabled' : ''} title="Refresh (Alt+1)">Refresh status</button><button id="play-options" class="secondary" title="Play options (Alt+7)">Play options</button><button id="mods-room" class="secondary" title="Mods (Alt+8)">Mods</button></div><div class="footer-actions">${step === 2 ? `<button id="confirm-login" class="secondary" ${busy ? 'disabled' : ''}>My library is visible</button>` : step === 3 ? `<button id="check-again" class="secondary" ${busy ? 'disabled' : ''}>Check again</button>` : step === 4 ? `<button id="switch-room" class="secondary" ${busy ? 'disabled' : ''}>${performance ? 'Back to setup' : 'Performance'}</button><button id="repair" class="secondary" ${busy || statusUnavailable ? 'disabled' : ''}>Engine settings</button>` : ''}<button id="continue" class="primary" ${busy || statusUnavailable || !current.supported ? 'disabled' : ''}>${busy ? 'Downloading...' : performance ? 'Open Steam' : selected.action}</button></div></footer>
     </main>
   </div>`;
   if (message) document.querySelector('#notice').textContent = message;
   const details = document.querySelector('#details');
   details?.addEventListener('toggle', () => { detailsOpen = details.open; });
   document.querySelector('#refresh').addEventListener('click', refresh);
+  document.querySelector('#mods-room').addEventListener('click', showMods);
   document.querySelector('#play-options').addEventListener('click', () => { room = 'play'; message = ''; error = false; render(); });
   document.querySelector('#continue').addEventListener('click', () => {
     if (step === 1) return current.bridgeplay ? open('bridgeplay') : install();
@@ -158,8 +166,9 @@ async function openPlayService(which) {
 }
 document.addEventListener('keydown', (event) => {
   if (!event.altKey || event.metaKey || event.ctrlKey || event.repeat) return;
+  if (event.key === '8') { event.preventDefault(); room = room === 'mods' ? 'setup' : 'mods'; render(); return; }
   if (event.key === '7') { event.preventDefault(); room = room === 'play' ? 'setup' : 'play'; message = ''; error = false; render(); return; }
-  if (room === 'play') return;
+  if (room === 'play' || room === 'mods') return;
   if (event.key === '1') { event.preventDefault(); refresh(); }
   if (busy || statusUnavailable) return;
   if (event.key === '2' && current?.steam) { event.preventDefault(); open('steam'); }

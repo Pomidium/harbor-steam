@@ -1,10 +1,19 @@
+mod mod_layout;
+mod mods;
+mod steam_library;
+mod thunderstore;
 use serde::Serialize;
-use std::{fs, path::{Path, PathBuf}, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 use tauri::Manager;
 
 const VERSION: &str = "v0.7.51";
 const SHA256: &str = "69edc45dc182a7ad31952b70e90954031eb0a24dfc88c5c267b8e5aff89dcfe2";
-const URL: &str = "https://github.com/raymondchins/Bridgeplay/releases/download/v0.7.51/Bridgeplay-Setup.zip";
+const URL: &str =
+    "https://github.com/raymondchins/Bridgeplay/releases/download/v0.7.51/Bridgeplay-Setup.zip";
 
 #[derive(Serialize)]
 struct Status {
@@ -20,12 +29,16 @@ struct Status {
 
 fn steam_path() -> Option<PathBuf> {
     let system = PathBuf::from("/Applications/Steam.app");
-    if system.is_dir() { return Some(system); }
+    if system.is_dir() {
+        return Some(system);
+    }
     let user = home()?.join("Applications/Steam.app");
     user.is_dir().then_some(user)
 }
 
-fn home() -> Option<PathBuf> { std::env::var_os("HOME").map(PathBuf::from) }
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
 
 fn power_mode() -> &'static str {
     let output = match Command::new("/usr/bin/pmset").arg("-g").output() {
@@ -48,34 +61,71 @@ fn power_mode() -> &'static str {
 #[tauri::command]
 fn status() -> Status {
     let arch = std::env::consts::ARCH == "aarch64";
-    let supported = arch && Command::new("/usr/bin/sw_vers").args(["-productVersion"]).output()
-        .ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| s.trim().split('.').next()?.parse::<u32>().ok())
-        .is_some_and(|major| major >= 26);
+    let supported = arch
+        && Command::new("/usr/bin/sw_vers")
+            .args(["-productVersion"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().split('.').next()?.parse::<u32>().ok())
+            .is_some_and(|major| major >= 26);
     let rosetta = Path::new("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file();
-    let steam_running = Command::new("/usr/bin/pgrep").args(["-x", "steam_osx"])
-        .status().is_ok_and(|s| s.success());
+    let steam_running = Command::new("/usr/bin/pgrep")
+        .args(["-x", "steam_osx"])
+        .status()
+        .is_ok_and(|s| s.success());
     let patch_detected = steam_path().is_some_and(|steam| {
         let library = steam.join("Contents/MacOS/notproton.dylib");
-        if !library.is_file() { return false; }
+        if !library.is_file() {
+            return false;
+        }
         let output = Command::new("/usr/bin/plutil")
-            .args(["-extract", "LSEnvironment.DYLD_INSERT_LIBRARIES", "raw", "-o", "-"])
-            .arg(steam.join("Contents/Info.plist")).output();
-        output.ok().filter(|o| o.status.success())
+            .args([
+                "-extract",
+                "LSEnvironment.DYLD_INSERT_LIBRARIES",
+                "raw",
+                "-o",
+                "-",
+            ])
+            .arg(steam.join("Contents/Info.plist"))
+            .output();
+        output
+            .ok()
+            .filter(|o| o.status.success())
             .and_then(|o| String::from_utf8(o.stdout).ok())
-            .is_some_and(|value| value.trim().split(':').any(|path| path == library.to_string_lossy()))
+            .is_some_and(|value| {
+                value
+                    .trim()
+                    .split(':')
+                    .any(|path| path == library.to_string_lossy())
+            })
     });
-    Status { supported, steam: steam_path().is_some(), patch_detected,
-        bridgeplay: Path::new("/Applications/Bridgeplay.app").is_dir() ||
-            home().is_some_and(|h| h.join("Applications/Bridgeplay.app").is_dir()),
-        rosetta, steam_running, power_mode: power_mode(), version: VERSION }
+    Status {
+        supported,
+        steam: steam_path().is_some(),
+        patch_detected,
+        bridgeplay: Path::new("/Applications/Bridgeplay.app").is_dir()
+            || home().is_some_and(|h| h.join("Applications/Bridgeplay.app").is_dir()),
+        rosetta,
+        steam_running,
+        power_mode: power_mode(),
+        version: VERSION,
+    }
 }
 
 fn checked(mut command: Command, label: &str) -> Result<(), String> {
-    let output = command.output().map_err(|e| format!("Could not start {label}: {e}"))?;
-    if output.status.success() { Ok(()) } else {
+    let output = command
+        .output()
+        .map_err(|e| format!("Could not start {label}: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
         let details = String::from_utf8_lossy(&output.stderr);
-        Err(format!("{label} failed: {}", details.chars().take(300).collect::<String>()))
+        Err(format!(
+            "{label} failed: {}",
+            details.chars().take(300).collect::<String>()
+        ))
     }
 }
 
@@ -126,11 +176,19 @@ async fn get_installer(app: tauri::AppHandle) -> Result<String, String> {
 fn open_app(which: &str) -> Result<(), String> {
     let path = match which {
         "steam" => steam_path().ok_or("Steam is not installed in Applications.")?,
-        "bridgeplay" => [PathBuf::from("/Applications/Bridgeplay.app"), home().unwrap_or_default().join("Applications/Bridgeplay.app")]
-            .into_iter().find(|p| p.is_dir()).ok_or("Bridgeplay is not installed in Applications.")?,
+        "bridgeplay" => [
+            PathBuf::from("/Applications/Bridgeplay.app"),
+            home()
+                .unwrap_or_default()
+                .join("Applications/Bridgeplay.app"),
+        ]
+        .into_iter()
+        .find(|p| p.is_dir())
+        .ok_or("Bridgeplay is not installed in Applications.")?,
         _ => return Err("Unknown application.".into()),
     };
-    let mut open = Command::new("/usr/bin/open"); open.arg(path);
+    let mut open = Command::new("/usr/bin/open");
+    open.arg(path);
     checked(open, "Open application")
 }
 
@@ -149,7 +207,18 @@ fn open_play_service(which: &str) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![status, get_installer, open_app, open_play_service])
+        .invoke_handler(tauri::generate_handler![
+            status,
+            get_installer,
+            open_app,
+            open_play_service,
+            mods::discover_mod_games,
+            mods::mod_catalog,
+            mods::mod_status,
+            mods::mod_install,
+            mods::mod_remove,
+            mods::open_workshop
+        ])
         .run(tauri::generate_context!())
         .expect("could not start Harbor");
 }
