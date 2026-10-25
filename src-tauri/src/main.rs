@@ -205,6 +205,42 @@ fn open_play_service(which: &str) -> Result<(), String> {
     checked(open, "Open play service")
 }
 
+#[tauri::command]
+async fn open_mod_manager(app: tauri::AppHandle, app_id: u32) -> Result<String, String> {
+    // Require a selected, discoverable game and re-read canonical legacy state.
+    // The frontend's last snapshot is not authority to bypass recovery.
+    let legacy = mods::mod_status(app, app_id).await.map_err(|e| {
+        format!("Cannot check legacy Harbor mods: {e}. Resolve this before opening r2modman.")
+    })?;
+    let legacy = serde_json::to_value(legacy).map_err(|e| e.to_string())?;
+    if legacy.get("phase").and_then(|v| v.as_str()) != Some("none") {
+        return Err("This game still has a legacy Harbor bundle or recovery state. Close the game and remove or recover that bundle in Harbor before opening r2modman.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let bundle = home().ok_or("Home directory is unavailable.")?
+            .join("Library/Application Support/Harbor/Manager/r2modman for Harbor.app");
+        let metadata = fs::symlink_metadata(&bundle).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "The r2modman companion is not installed. Install or repair Harbor's manager companion; Harbor will not download it automatically.".to_string()
+            } else { format!("Cannot read the r2modman companion: {e}") }
+        })?;
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            return Err("The manager destination is not a regular application bundle. Repair the Harbor companion installation.".into());
+        }
+        let identity = Command::new("/usr/bin/plutil")
+            .args(["-extract", "CFBundleIdentifier", "raw", "-o", "-"])
+            .arg(bundle.join("Contents/Info.plist"))
+            .output().map_err(|e| format!("Cannot inspect the manager application: {e}"))?;
+        if !identity.status.success() || String::from_utf8_lossy(&identity.stdout).trim() != "dev.pomidium.r2modman-harbor" {
+            return Err("The companion application identity does not match r2modman for Harbor. Repair its installation before opening it.".into());
+        }
+        let mut open = Command::new("/usr/bin/open");
+        open.arg("-a").arg(&bundle);
+        checked(open, "Open r2modman")?;
+        Ok("Opened r2modman. Select the same game and a profile there; manage mods and updates in the companion. Harbor has not installed or launched a game.".into())
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -213,9 +249,8 @@ fn main() {
             open_app,
             open_play_service,
             mods::discover_mod_games,
-            mods::mod_catalog,
             mods::mod_status,
-            mods::mod_install,
+            open_mod_manager,
             mods::mod_remove,
             mods::open_workshop
         ])
