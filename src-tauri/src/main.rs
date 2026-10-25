@@ -1,3 +1,4 @@
+mod manager;
 mod mod_layout;
 mod mods;
 mod steam_library;
@@ -251,6 +252,7 @@ fn main() {
             mods::discover_mod_games,
             mods::mod_status,
             open_mod_manager,
+            manager::manager_request,
             mods::mod_remove,
             mods::open_workshop
         ])

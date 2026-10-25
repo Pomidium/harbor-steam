@@ -6,7 +6,8 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 export function createModsRoom(app, isActive, leave) {
   let games = null, warnings = [], selected = null, status = null;
   let statusError = '', notice = '', failed = false, pending = '';
-  let provider = 'workshop', acknowledged = false;
+  let provider = 'thunderstore', acknowledged = false;
+  let snapshot = null, managerError = '', managerCode = '', confirmRemoval = null;
   let generation = 0, active = false, reading = false;
   const game = () => games?.find((g) => g.app_id === selected);
   const valid = (token) => active && token === generation && isActive();
@@ -19,11 +20,11 @@ export function createModsRoom(app, isActive, leave) {
     const focused = app.contains(document.activeElement) ? document.activeElement.id : '';
     app.innerHTML = `<div class="app-frame mods-room"><aside class="rail"><div class="identity"><span class="brand-icon">H</span><span class="brand-name">Harbor <small>for Steam</small></span></div><div class="rail-art" aria-hidden="true"><div class="arc a"></div><div class="arc b"></div><div class="arc c"></div><div class="horizon"></div></div><div class="rail-caption">Make it yours.<br><span>Keep control.</span></div></aside>
       <main class="workspace"><header class="workspace-header"><nav class="room-nav" aria-label="Rooms">${button('mods-back', 'Back to setup', false, 'quiet')}<span>MODS / ALT+8</span></nav></header>
-      <div class="content"><p class="eyebrow">HARBOR / MODS</p><h1>Your games, your mods</h1><p class="description">Choose an installed Steam game. Steam owns Workshop subscriptions. Open the genuine r2modman companion for Thunderstore mods, profiles and updates.</p>
-      <label class="mods-label" for="mod-game">Installed game</label><select id="mod-game" ${pending || !games?.length ? 'disabled' : ''}><option value="">${games === null ? 'Library not loaded' : games.length ? 'Choose a game' : 'No installed games found'}</option>${(games || []).map((item) => `<option value="${item.app_id}" ${item.app_id === selected ? 'selected' : ''}>${esc(item.name)} (${item.app_id})</option>`).join('')}</select>
+      <div class="content"><p class="eyebrow">HARBOR / MODS</p><h1>Your games, your mods</h1><p class="description">Choose an installed Steam game. Steam owns Workshop subscriptions. Switch Thunderstore mods on or off here. Add mods from the real catalog, then play.</p>
+      <label class="mods-label" for="mod-game">Installed game</label><select id="mod-game" ${pending || reading || !games?.length ? 'disabled' : ''}><option value="">${games === null ? 'Library not loaded' : games.length ? 'Choose a game' : 'No installed games found'}</option>${(games || []).map((item) => `<option value="${item.app_id}" ${item.app_id === selected ? 'selected' : ''}>${esc(item.name)} (${item.app_id})</option>`).join('')}</select>
       ${warnings.length ? `<details><summary>Library warnings (${warnings.length})</summary><div class="details-body">${warnings.map((w) => `<p>${esc(w)}</p>`).join('')}</div></details>` : ''}
       ${g ? `<div class="mods-tabs" role="group" aria-label="Mod provider">${button('mods-workshop', 'Steam Workshop', false, provider === 'workshop' ? 'primary' : 'secondary')}${button('mods-thunderstore', 'Thunderstore', false, provider === 'thunderstore' ? 'primary' : 'secondary')}</div>${provider === 'workshop' ? workshop(g) : thunderstore()}` : '<p class="step-note">Install a game in Steam, then refresh this library. External Steam libraries are discovered from Steam’s own records.</p>'}
-      ${reading ? '<p class="step-note" role="status">Checking legacy Harbor mod state… Workshop remains available.</p>' : ''}
+      ${reading ? '<p class="step-note" role="status">Reading your installed mods… Workshop remains available.</p>' : ''}
       ${pending ? `<p class="notice" role="status" aria-live="polite">${esc(pending)}. Please wait; leaving this room does not cancel a native operation.</p>` : ''}
       ${notice ? `<p class="notice ${failed ? 'error' : ''}" role="status">${esc(notice)}</p>` : ''}
       </div><footer class="action-bar"><div class="footer-actions">${button('mods-refresh', 'Refresh library', !!pending)}${button('mods-steam', 'Open Steam', !!pending)}</div><span class="footer-hint">Installed files do not prove a mod loads.</span></footer></main></div>`;
@@ -42,7 +43,17 @@ export function createModsRoom(app, isActive, leave) {
     app.querySelector('#workshop-open')?.addEventListener('click', () => openWorkshop(null));
     app.querySelectorAll('[data-workshop]').forEach((el) => { el.onclick = () => openWorkshop(el.dataset.workshop); });
     app.querySelector('#mods-ack')?.addEventListener('change', (e) => { acknowledged = e.target.checked; render(); });
-    app.querySelector('#mods-manager')?.addEventListener('click', openManager);
+    app.querySelector('#mods-manager')?.addEventListener('click', () => { const appId = selected; return action('Opening advanced manager', () => invoke('open_mod_manager', { appId })); });
+    app.querySelector('#mods-add')?.addEventListener('click', () => managerAction('browse'));
+    app.querySelector('#mods-return')?.addEventListener('click', () => managerAction('return'));
+    app.querySelector('#mods-list')?.addEventListener('click', () => select(selected));
+    app.querySelector('#mods-play')?.addEventListener('click', () => managerAction('play_modded'));
+    app.querySelector('#mods-vanilla')?.addEventListener('click', () => managerAction('play_vanilla'));
+    app.querySelector('#mods-profile')?.addEventListener('change', (e) => select(selected, e.target.value));
+    app.querySelectorAll('[data-toggle]').forEach((el) => { el.onchange = () => managerAction(el.checked ? 'enable' : 'disable', Number(el.dataset.toggle)); });
+    app.querySelectorAll('[data-delete]').forEach((el) => { el.onclick = () => { confirmRemoval = Number(el.dataset.delete); render(); }; });
+    app.querySelector('[data-confirm-delete]')?.addEventListener('click', (e) => { const index = Number(e.currentTarget.dataset.confirmDelete); confirmRemoval = null; managerAction('remove', index); });
+    app.querySelector('#mods-cancel-delete')?.addEventListener('click', () => { confirmRemoval = null; render(); });
     app.querySelector('#mods-retry')?.addEventListener('click', () => select(selected));
     app.querySelector('#mods-remove')?.addEventListener('click', () => remove(null));
     app.querySelectorAll('[data-remove]').forEach((el) => { el.onclick = () => remove(el.dataset.remove); });
@@ -56,8 +67,7 @@ export function createModsRoom(app, isActive, leave) {
     const managed = status && status.phase !== 'none';
     const incomplete = status?.phase === 'incomplete';
     const blocked = !!pending || !status || !!statusError || managed;
-    return `<section class="summary"><div class="summary-heading"><span>THUNDERSTORE</span><span>R2MODMAN</span></div><div class="route"><div><strong>The real manager, in its own window</strong><small>Browse Thunderstore, choose profiles, install or remove mods, and manage updates in r2modman. Harbor does not copy its catalog or install new mods itself.</small></div>${button('mods-manager', 'Open r2modman', blocked)}</div></section>
-      <p class="step-note">In r2modman, select ${esc(game()?.name)} and its Steam installation, then choose or create a profile. Harbor does not automatically select a game or migrate old mods. Follow the companion’s launch guidance; game, loader and Bridgeplay compatibility are not guaranteed. The companion must already be installed by Harbor’s setup.</p>
+    return `${!managed ? managerPanel(blocked) : ''}
       ${statusError ? `<p class="notice error">Legacy state unavailable: ${esc(statusError)}. Opening the manager and removing files are locked until this can be read.</p>` : ''}
       ${statusError ? button('mods-retry', 'Retry legacy state', !!pending) : ''}
       ${!status && !statusError ? '<p class="step-note">Checking saved legacy state before enabling the manager…</p>' : ''}
@@ -69,7 +79,7 @@ export function createModsRoom(app, isActive, leave) {
   }
 
   async function refresh() {
-    if (pending) return;
+    if (pending || reading) return;
     const token = ++generation;
     pending = 'Reading Steam libraries'; reading = false; notice = ''; render();
     try {
@@ -84,15 +94,23 @@ export function createModsRoom(app, isActive, leave) {
       else if (active && isActive()) refresh();
     }
   }
-  async function select(id) {
-    if (pending) return;
+  async function select(id, profile) {
+    if (pending || reading) return;
     const token = ++generation;
     selected = id; status = null; statusError = ''; acknowledged = false; notice = '';
+    snapshot = null; managerError = ''; managerCode = ''; confirmRemoval = null;
     if (!id) { reading = false; render(); return; }
     reading = true; render();
-    try { const value = await invoke('mod_status', { appId: id }); if (valid(token)) status = value; }
-    catch (e) { if (valid(token)) statusError = String(e); }
-    finally { if (valid(token)) { reading = false; render(); } }
+    try {
+      const value = await invoke('mod_status', { appId: id });
+      if (!valid(token)) return;
+      status = value; render();
+      if (value.phase === 'none') {
+        try { const result = await managerRequest(id, 'list', { profile }); if (valid(token)) snapshot = result.snapshot; }
+        catch (e) { if (valid(token)) { managerError = e.message || String(e); managerCode = e.code || ''; } }
+      }
+    } catch (e) { if (valid(token)) statusError = String(e); }
+    finally { reading = false; if (valid(token)) render(); else if (active && isActive() && !pending) refresh(); }
   }
   async function action(label, operation, changesState = false, recheckStateOnError = false) {
     if (pending) return;
@@ -112,7 +130,40 @@ export function createModsRoom(app, isActive, leave) {
     }
   }
   function openWorkshop(itemId) { const appId = selected; return action('Opening official Workshop', () => invoke('open_workshop', { appId, itemId })); }
-  function openManager() { if (!selected || !status || statusError || status.phase !== 'none') return; const appId = selected; return action('Opening r2modman', () => invoke('open_mod_manager', { appId }), false, true); }
+  function managerPanel(blocked) {
+    const locked = blocked || reading || !snapshot || !!managerError || snapshot.owner === 'manager';
+    const mods = snapshot?.mods || [];
+    return `<section class="summary"><div class="summary-heading"><span>YOUR MODS</span><span>${snapshot ? `${mods.filter(m => m.enabled).length} ON / ${mods.length} INSTALLED` : 'NOT LOADED'}</span></div>
+      <div class="mods-package-actions">${button('mods-add', 'Add mods', locked, 'primary')}${button('mods-list', 'Refresh mods', !!pending || reading)}${button('mods-play', 'Play modded', locked || !mods.length)}${button('mods-vanilla', 'Play without mods', locked)}</div>
+      ${managerError ? `<p class="notice error">${esc(managerError)}</p>` : ''}
+      ${managerCode === 'manager_visible' || snapshot?.owner === 'manager' ? `<p class="step-note">The full catalog is open. Finish adding mods there, then return to these controls.</p>${button('mods-return', 'Return to Harbor controls', !!pending || reading)}` : ''}
+      ${!snapshot && !managerError ? '<p class="mods-empty">Loading your mod list…</p>' : ''}
+      ${snapshot && !mods.length ? '<p class="mods-empty">No mods installed. Choose Add mods to get started.</p>' : ''}
+      ${mods.map((mod, index) => `<div class="route"><div><strong>${esc(mod.displayName)}</strong><small>${esc(mod.version)}${mod.isLoader ? ' · Required loader' : ''}</small>${mod.missingDependencies.length || mod.disabledDependencies.length ? `<small class="error">Needs: ${esc([...mod.missingDependencies, ...mod.disabledDependencies].join(', '))}</small>` : ''}</div><div class="mods-package-actions"><label class="mods-confirm"><input id="mod-toggle-${index}" type="checkbox" data-toggle="${index}" ${mod.enabled ? 'checked' : ''} ${locked || mod.isLoader ? 'disabled' : ''}><span>${mod.enabled ? 'On' : 'Off'}</span></label><button class="quiet" data-delete="${index}" ${locked ? 'disabled' : ''} aria-label="Remove ${esc(mod.displayName)}">Remove</button>${confirmRemoval === index ? `<button data-confirm-delete="${index}" ${locked ? 'disabled' : ''}>Confirm removal</button><button id="mods-cancel-delete" class="quiet">Cancel</button>` : ''}</div></div>`).join('')}
+      </section>${snapshot && snapshot.profiles.length > 1 ? `<details><summary>Profiles</summary><label class="mods-label" for="mods-profile">Mod collection</label><select id="mods-profile" ${locked ? 'disabled' : ''}>${snapshot.profiles.map(p => `<option ${p === snapshot.profile ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></details>` : ''}<p class="step-note">Close the game before changing mods. The real r2modman engine manages these files; required mods are protected from accidental removal.</p><details><summary>Advanced and recovery</summary><p class="step-note">Open the full manager to resolve a dialog or manage advanced settings.</p>${button('mods-manager', 'Open full manager', blocked || reading)}</details>`;
+  }
+  async function managerRequest(appId, operation, fields = {}) {
+    const result = await invoke('manager_request', { appId, operation, ...fields });
+    if (!result?.ok) { const error = new Error([result?.error || 'Manager unavailable', ...(result?.affected || [])].join('\n')); error.code = result?.code; throw error; }
+    if (!result.snapshot || result.snapshot.appId !== appId || !Array.isArray(result.snapshot.mods)) throw new Error('Manager returned a different or invalid game context. Refresh mods.');
+    return result;
+  }
+  async function managerAction(operation, index) {
+    if (pending || reading || !selected || (operation !== 'return' && (!snapshot || managerError))) return;
+    const id = selected, token = generation, context = snapshot;
+    const mod = index === undefined ? null : context.mods[index];
+    if (index !== undefined && !mod) return;
+    pending = operation === 'browse' ? 'Opening mod catalog' : operation.startsWith('play_') ? 'Preparing game launch' : 'Updating mod state';
+    notice = ''; failed = false; render();
+    try {
+      const result = await managerRequest(id, operation, { profile: context?.profile, generation: context?.generation, packageName: mod?.name, expectedVersion: mod?.version });
+      if (valid(token)) { snapshot = result.snapshot; managerError = ''; managerCode = ''; notice = result.message || ''; }
+    } catch (e) {
+      if (valid(token)) { notice = e.message || String(e); failed = true; snapshot = null; }
+      try { const fresh = await managerRequest(id, 'list', { profile: context?.profile }); if (valid(token)) { snapshot = fresh.snapshot; managerError = ''; managerCode = ''; } }
+      catch (refreshError) { if (valid(token)) { managerError = refreshError.message || String(refreshError); managerCode = refreshError.code || ''; } }
+    } finally { pending = ''; if (valid(token)) render(); else if (active && isActive()) refresh(); }
+  }
   function remove(packageVersion) { if (!acknowledged || !status || statusError || status.phase === 'none' || (status.phase === 'incomplete' && packageVersion !== null)) return; const appId = selected; return action('Checking recorded files and removing unneeded managed files', () => invoke('mod_remove', { appId, packageVersion }), true); }
   return {
     enter() { const entering = !active; active = true; render(); if (entering && !pending) refresh(); },
