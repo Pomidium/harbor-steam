@@ -52,6 +52,24 @@ pub fn valid_component(value: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
+// Historical provider namespaces include periods (for example Loading...).
+// Package identity is not a community slug or an archive-root name: retain the
+// literal spelling while excluding URL delimiters, escapes and dot segments.
+fn valid_package_component(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 160
+        && value.bytes().any(|c| c.is_ascii_alphanumeric())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+}
+
+pub fn valid_package_id(value: &str) -> bool {
+    value.split_once('-').is_some_and(|(owner, name)| {
+        valid_package_component(owner) && valid_package_component(name)
+    })
+}
+
 fn text<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
     value
         .get(key)
@@ -221,7 +239,7 @@ pub fn ecosystem() -> Result<Ecosystem, String> {
         let package_id = text(entry, "packageId")?;
         let root_folder = text(entry, "rootFolder")?;
         // This is one archive-root component, never a path supplied by the service.
-        if !valid_component(package_id)
+        if !valid_package_id(package_id)
             || (!root_folder.is_empty() && !valid_component(root_folder))
         {
             continue;
@@ -253,8 +271,10 @@ pub fn packages(community: &str) -> Result<Vec<Package>, String> {
     {
         let owner = text(entry, "owner")?;
         let name = text(entry, "name")?;
-        if !valid_component(owner) || !valid_component(name) {
-            return Err("Invalid package identity from Thunderstore.".into());
+        if !valid_package_component(owner) || !valid_package_component(name) {
+            return Err(format!(
+                "Invalid package identity from Thunderstore: {owner:?}/{name:?}."
+            ));
         }
         let full_name = format!("{owner}-{name}");
         if text(entry, "full_name")? != full_name || !identities.insert(full_name.clone()) {

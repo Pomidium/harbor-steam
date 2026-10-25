@@ -1,6 +1,8 @@
 //! Conservative Windows BepInEx routing; not a universal Thunderstore installer.
 //! Provider loader identities choose roots; unknown layouts fail before deployment.
-use crate::thunderstore::{valid_component, Community, LoaderPackage, PackageVersion};
+use crate::thunderstore::{
+    valid_component, valid_package_id, Community, LoaderPackage, PackageVersion,
+};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -122,8 +124,11 @@ pub fn route(
     let package = version
         .full_name
         .strip_suffix(&suffix)
-        .filter(|name| valid_component(name) && name.contains('-'))
+        .filter(|name| valid_package_id(name))
         .ok_or("Invalid package version identity.")?;
+    // Provider identities may contain periods, but the generated Windows folder
+    // must still obey the same reserved-name and trailing-dot rules as payloads.
+    parts(Path::new(package))?;
     let mappings: Vec<_> = loaders
         .iter()
         .filter(|entry| entry.package_id == package)
