@@ -1,6 +1,6 @@
 [package]
 name = "harbor-steam"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "A setup companion for Windows games in native Mac Steam"
 

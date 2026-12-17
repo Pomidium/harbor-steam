@@ -9,10 +9,14 @@
 <header><span><b>H</b> Harbor for Steam</span><a href="https://github.com/Pomidium/harbor-steam">GitHub ↗</a></header>
 <section><h1>Windows games.<br>On your Mac.</h1><p>Harbor checks your Mac and helps you get Steam and Bridgeplay for compatible games. No Terminal or coding required.</p>
 <a class="button" href="https://github.com/Pomidium/harbor-steam/releases/latest/download/Harbor-for-Steam.zip">↓ Download Harbor for Mac</a>
-<small>Apple silicon (M1 or newer) · macOS 26 or later · Free</small></section>
+<small>Apple silicon (M1 or newer) · macOS 26 or later · Free · Admin account required</small>
+<small>Harbor isn’t notarized by Apple. See the first step below if macOS blocks it.</small></section>
 <ol><li><h2>Open Harbor</h2><p>Double-click the ZIP in Downloads if needed. Drag Harbor for Steam to Applications and open it.</p>
 <details><summary>Mac won’t open Harbor?</summary><p>This build isn’t notarized by Apple. If you trust this download and macOS says it can’t verify the developer, try opening it once. Then go to System Settings → Privacy &amp; Security → Open Anyway and confirm. Stop if macOS reports malware or a damaged app.</p></details></li>
-<li><h2>Get what’s missing</h2><p>Follow Harbor’s prompts. If you need Steam, open steam.dmg and drag Steam to Applications. Let Steam update. Click Refresh status in Harbor after each install.</p><p>Choose Get Bridgeplay and follow its installer. Approve Apple’s Rosetta installation if prompted.</p></li>
-<li><h2>Connect your library</h2><p>Sign in only in Steam. In Harbor, select My library is visible. Finish Bridgeplay’s setup: add Steam integration, install WineCX and set it as the default. Return to Harbor to check the setup, then launch games in Steam.</p></li></ol>
+<li><h2>Choose Set up my Mac</h2><p>Harbor opens the Bridgeplay installer. It gets Steam if needed and guides you through Apple’s prompts. Allow about 570 MB, plus space for your games. Bridgeplay <a href="https://github.com/raymondchins/Bridgeplay/blob/v0.7.51/README.md#what-bridgeplay-changes-in-steam">modifies Steam</a> to run compatible Windows games.</p><p>Sign in only inside Steam. Already have Bridgeplay? Harbor skips the installer and shows what’s missing.</p>
+<details><summary>Installer didn’t appear?</summary><p>Look in the Dock for Bridgeplay Installer. If it closed, choose Reopen installer in Harbor. If the download failed, reconnect to the internet and choose Try again. If Apple cannot verify the installer, review the same guidance as in step 1.</p></details></li>
+<li><h2>Check Bridgeplay, then play</h2><p>Wait for the assistant to finish. Open Status in Bridgeplay and resolve any repair warnings. Harbor rechecks automatically. Once all five checks pass, confirm in Harbor, choose Open Steam and pick a game from your Library.</p></li></ol>
+<details id="demo"><summary>Watch the setup walkthrough · 40 seconds</summary><p>Real Harbor screens with simulated Mac checks and installer responses, including a failed download and retry. Stops at Open Steam.</p><video controls playsinline preload="none" width="1380" height="1140" style="width:100%;height:auto" src="walkthrough.mp4"> <a href="walkthrough.mp4">Download the walkthrough</a></video></details>
+<script>if(location.hash==='#demo')document.getElementById('demo').open=true;</script>
 <footer>Independent project. Not all games work.<a href="https://github.com/Pomidium/harbor-steam/releases/latest">Release notes ↗</a></footer>
 </main></body></html>
