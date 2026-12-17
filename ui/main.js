@@ -71,7 +71,9 @@ function render() {
   }
   const step = stepNumber();
   const stages = [
-    { label: 'PREPARE', title: 'Get the engine', detail: 'Install Bridgeplay, the free engine that brings Windows games into your Mac Steam library. Its setup assistant handles Rosetta, graphics, and permissions.', action: current.bridgeplay ? 'Open Bridgeplay' : 'Get Bridgeplay', extra: current.bridgeplay ? 'Bridgeplay is installed. Finish its setup if prompted.' : `Verified installer · ${current.version} · no CrossOver purchase` },
+    !current.supported ? { label: 'PREPARE', title: 'Check your Mac', detail: 'Local play needs an Apple silicon Mac with macOS 26 or later. Check About This Mac in the Apple menu.', action: 'Unavailable', extra: 'Try Play options for streaming instead.' } :
+    !current.steam ? { label: 'PREPARE', title: 'Install Steam', detail: 'Open steam.dmg from Downloads. Drag Steam into Applications, then open it once to let it update.', action: 'Download Steam', extra: 'The download comes from Valve. Return here and click Refresh status when Steam is installed.' } :
+    { label: 'PREPARE', title: current.bridgeplay ? 'Finish installing Rosetta' : 'Get the engine', detail: 'Install Bridgeplay, the free engine that brings Windows games into your Mac Steam library. Its setup assistant handles Rosetta, graphics, and permissions.', action: current.bridgeplay ? 'Open Bridgeplay' : 'Get Bridgeplay', extra: current.bridgeplay ? 'Approve the Rosetta installation when prompted, then click Refresh status.' : `Verified installer · ${current.version} · After installation, click Refresh status.` },
     { label: 'ACCOUNT', title: 'Sign in to Steam', detail: 'Use the real Mac Steam app for your password and Steam Guard. When your library appears, confirm here to continue.', action: 'Open Steam', extra: 'Harbor never reads your credentials or your account.' },
     { label: 'CONNECT', title: 'Finish in Bridgeplay', detail: 'In Bridgeplay, finish its setup assistant: add Steam integration, set up WineCX, and make it Steam’s default. Only confirm here when the assistant reports completion and its Status page has no repair warning. Steam may need to close first, so save game progress.', action: 'Open Bridgeplay', extra: 'Harbor detects integration in its preferred Steam installation, but cannot independently verify the engine, default tool, running Steam copy, or game health.' },
     { label: 'PLAY', title: 'Back to your games', detail: 'You confirmed Bridgeplay setup and Harbor found local Steam integration. These are next steps, not a guarantee a game is ready: install a Windows game in Mac Steam, select a compatibility tool in its Properties when needed, and press Play.', action: 'Open Steam', extra: 'Game compatibility and DLC must be checked per title.' },
@@ -109,6 +111,7 @@ function render() {
   document.querySelector('#mods-room').addEventListener('click', showMods);
   document.querySelector('#play-options').addEventListener('click', () => { room = 'play'; message = ''; error = false; render(); });
   document.querySelector('#continue').addEventListener('click', () => {
+    if (step === 1 && !current.steam) return openPlayService('steam_installer');
     if (step === 1) return current.bridgeplay ? open('bridgeplay') : install();
     return open(step === 3 ? 'bridgeplay' : 'steam');
   });

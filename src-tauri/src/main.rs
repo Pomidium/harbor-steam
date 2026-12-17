@@ -197,6 +197,7 @@ fn open_app(which: &str) -> Result<(), String> {
 fn open_play_service(which: &str) -> Result<(), String> {
     // Fixed destinations only: the web view cannot pass an arbitrary URL to the OS.
     let url = match which {
+        "steam_installer" => "https://cdn.fastly.steamstatic.com/client/installer/steam.dmg",
         "geforce_now" => "https://play.geforcenow.com/",
         "xbox_cloud" => "https://www.xbox.com/play",
         _ => return Err("Unknown play service.".into()),
